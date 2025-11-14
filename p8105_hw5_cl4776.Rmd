@@ -153,3 +153,57 @@ ggplot(mu_summary, aes(mu_true)) +
 
 Across all 5,000 simulations, the sample mean ( $\hat{\mu}$ ) is approximately equal to the true value of ( $\mu$ ), demonstrating that the estimator is unbiased overall. However, when considering only the samples in which the null hypothesis was rejected (i.e., ( p < 0.05 )), the average ( $\hat{\mu}$ ) is noticeably higher than the true mean. This occurs because we are conditioning on statistical significance—only samples where random variation produced larger observed means are included—creating an upward, or “winner’s curse,” bias in the subset of significant results.
 
+# Problem 3
+
+```{r fig.width=10, fig.height=100}
+homicides <- read_csv("data/homicide-data.csv")
+glimpse(homicides)
+homicides <- homicides %>%
+  mutate(city_state = str_c(city, ", ", state))
+
+city_summary <- homicides %>%
+  mutate(
+    unsolved = disposition %in% c("Closed without arrest", "Open/No arrest")
+  ) %>%
+  group_by(city_state) %>%
+  summarise(
+    total = n(),
+    unsolved = sum(unsolved),
+    .groups = "drop"
+  )
+```
+
+```{r}
+baltimore <- city_summary %>% filter(city_state == "Baltimore, MD")
+
+baltimore_test <- prop.test(baltimore$unsolved, baltimore$total)
+baltimore_tidy <- tidy(baltimore_test)
+baltimore_tidy %>% select(estimate, conf.low, conf.high)
+city_results <- city_summary %>%
+  mutate(
+    prop_test = map2(unsolved, total, ~ prop.test(.x, .y)),
+    prop_tidy = map(prop_test, tidy)
+  ) %>%
+  unnest(prop_tidy) %>%
+  select(city_state, total, unsolved, estimate, conf.low, conf.high)
+```
+
+## Order and plot
+```{r}
+city_results <- city_results %>%
+  arrange(estimate) %>%
+  mutate(city_state = factor(city_state, levels = city_state))
+
+ggplot(city_results, aes(x = city_state, y = estimate)) +
+  geom_point(color = "darkred") +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), width = 0.3) +
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Proportion of unsolved homicides (95% CI)",
+    title = "Estimated proportion of unsolved homicides by city"
+  ) +
+  theme_minimal(base_size = 13)+ theme(
+    axis.text.y = element_text(size = 7, lineheight = 2.5)
+  )
+```
